@@ -182,7 +182,6 @@ public class Main {
     private static List<String> parseCommand(String input) {
 
         List<String> tokens = new ArrayList<>();
-
         StringBuilder current = new StringBuilder();
 
         boolean inSingleQuotes = false;
@@ -192,16 +191,32 @@ public class Main {
 
             char c = input.charAt(i);
 
+            // backslash outside quotes
+            if (c == '\\' &&
+                    !inSingleQuotes &&
+                    !inDoubleQuotes) {
+
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    i++;
+                }
+
+                continue;
+            }
+
+            // single quote
             if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 continue;
             }
 
+            // double quote
             if (c == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
                 continue;
             }
 
+            // token separator
             if (Character.isWhitespace(c)
                     && !inSingleQuotes
                     && !inDoubleQuotes) {
