@@ -1,6 +1,6 @@
 import java.io.*;
-import java.util.*;
 import java.nio.file.*;
+import java.util.*;
 
 public class Main {
 
@@ -13,9 +13,12 @@ public class Main {
                 new BufferedReader(new InputStreamReader(System.in));
 
         Path currentDirectory =
-                Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+                Paths.get(System.getProperty("user.dir"))
+                        .toAbsolutePath()
+                        .normalize();
 
         while (true) {
+
             System.out.print("$ ");
             System.out.flush();
 
@@ -48,14 +51,23 @@ public class Main {
                 continue;
             }
 
-            // cd (absolute paths only)
+            // cd
             if (input.startsWith("cd ")) {
+
                 String dir = input.substring(3).trim();
 
-                Path target = Paths.get(dir);
+                Path target;
+
+                if (Paths.get(dir).isAbsolute()) {
+                    target = Paths.get(dir);
+                } else {
+                    target = currentDirectory.resolve(dir);
+                }
+
+                target = target.normalize();
 
                 if (Files.exists(target) && Files.isDirectory(target)) {
-                    currentDirectory = target.toAbsolutePath().normalize();
+                    currentDirectory = target;
                 } else {
                     System.out.println(
                             "cd: " + dir + ": No such file or directory");
@@ -66,6 +78,7 @@ public class Main {
 
             // type
             if (input.startsWith("type ")) {
+
                 String command = input.substring(5).trim();
 
                 if (BUILTINS.contains(command)) {
@@ -77,7 +90,8 @@ public class Main {
 
                 if (executable != null) {
                     System.out.println(
-                            command + " is " + executable.getAbsolutePath());
+                            command + " is " +
+                                    executable.getAbsolutePath());
                 } else {
                     System.out.println(command + ": not found");
                 }
@@ -97,7 +111,9 @@ public class Main {
             }
 
             try {
+
                 ProcessBuilder pb = new ProcessBuilder(parts);
+
                 pb.directory(currentDirectory.toFile());
                 pb.inheritIO();
 
@@ -111,18 +127,24 @@ public class Main {
     }
 
     private static File findExecutable(String command) {
+
         String path = System.getenv("PATH");
 
         if (path == null || path.isEmpty()) {
             return null;
         }
 
-        for (String dir : path.split(File.pathSeparator)) {
+        String[] directories =
+                path.split(File.pathSeparator);
+
+        for (String dir : directories) {
+
             File file = new File(dir, command);
 
             if (file.exists()
                     && file.isFile()
                     && file.canExecute()) {
+
                 return file;
             }
         }
