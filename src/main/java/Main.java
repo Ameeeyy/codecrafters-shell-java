@@ -28,33 +28,54 @@ public class Main {
                 break;
             }
 
-            input = input.trim();
-
-            if (input.isEmpty()) {
+            if (input.trim().isEmpty()) {
                 continue;
             }
 
+            List<String> tokens = parseCommand(input);
+
+            if (tokens.isEmpty()) {
+                continue;
+            }
+
+            String command = tokens.get(0);
+
             // exit
-            if (input.equals("exit") || input.equals("exit 0")) {
-                System.exit(0);
+            if (command.equals("exit")) {
+                if (tokens.size() == 1 ||
+                    (tokens.size() == 2 && tokens.get(1).equals("0"))) {
+                    System.exit(0);
+                }
             }
 
             // echo
-            if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+            if (command.equals("echo")) {
+
+                for (int i = 1; i < tokens.size(); i++) {
+                    if (i > 1) {
+                        System.out.print(" ");
+                    }
+                    System.out.print(tokens.get(i));
+                }
+
+                System.out.println();
                 continue;
             }
 
             // pwd
-            if (input.equals("pwd")) {
+            if (command.equals("pwd")) {
                 System.out.println(currentDirectory);
                 continue;
             }
 
             // cd
-            if (input.startsWith("cd ")) {
+            if (command.equals("cd")) {
 
-                String dir = input.substring(3).trim();
+                if (tokens.size() < 2) {
+                    continue;
+                }
+
+                String dir = tokens.get(1);
                 Path target;
 
                 if (dir.equals("~")) {
@@ -84,32 +105,36 @@ public class Main {
             }
 
             // type
-            if (input.startsWith("type ")) {
+            if (command.equals("type")) {
 
-                String command = input.substring(5).trim();
-
-                if (BUILTINS.contains(command)) {
-                    System.out.println(command + " is a shell builtin");
+                if (tokens.size() < 2) {
                     continue;
                 }
 
-                File executable = findExecutable(command);
+                String targetCommand = tokens.get(1);
 
-                if (executable != null) {
+                if (BUILTINS.contains(targetCommand)) {
                     System.out.println(
-                            command + " is " +
-                            executable.getAbsolutePath());
+                            targetCommand + " is a shell builtin");
                 } else {
-                    System.out.println(command + ": not found");
+
+                    File executable =
+                            findExecutable(targetCommand);
+
+                    if (executable != null) {
+                        System.out.println(
+                                targetCommand + " is " +
+                                executable.getAbsolutePath());
+                    } else {
+                        System.out.println(
+                                targetCommand + ": not found");
+                    }
                 }
 
                 continue;
             }
 
-            // external command execution
-            String[] parts = input.split("\\s+");
-            String command = parts[0];
-
+            // external commands
             File executable = findExecutable(command);
 
             if (executable == null) {
@@ -119,7 +144,11 @@ public class Main {
 
             try {
 
-                ProcessBuilder pb = new ProcessBuilder(parts);
+                String[] cmd =
+                        tokens.toArray(new String[0]);
+
+                ProcessBuilder pb =
+                        new ProcessBuilder(cmd);
 
                 pb.directory(currentDirectory.toFile());
                 pb.inheritIO();
@@ -131,6 +160,41 @@ public class Main {
                 System.out.println(command + ": command not found");
             }
         }
+    }
+
+    private static List<String> parseCommand(String input) {
+
+        List<String> tokens = new ArrayList<>();
+
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                continue;
+            }
+
+            if (Character.isWhitespace(c) && !inSingleQuotes) {
+
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
+
+        return tokens;
     }
 
     private static File findExecutable(String command) {
