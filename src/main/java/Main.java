@@ -47,6 +47,7 @@ public class Main {
                                 tokens.get(1).equals("0"))) {
                     System.exit(0);
                 }
+                continue;
             }
 
             // echo
@@ -94,8 +95,8 @@ public class Main {
 
                 target = target.normalize();
 
-                if (Files.exists(target) &&
-                        Files.isDirectory(target)) {
+                if (Files.exists(target)
+                        && Files.isDirectory(target)) {
 
                     currentDirectory = target;
 
@@ -191,10 +192,10 @@ public class Main {
 
             char c = input.charAt(i);
 
-            // backslash outside quotes
-            if (c == '\\' &&
-                    !inSingleQuotes &&
-                    !inDoubleQuotes) {
+            // backslash outside quotes only
+            if (c == '\\'
+                    && !inSingleQuotes
+                    && !inDoubleQuotes) {
 
                 if (i + 1 < input.length()) {
                     current.append(input.charAt(i + 1));
@@ -204,19 +205,19 @@ public class Main {
                 continue;
             }
 
-            // single quote
+            // single quotes
             if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 continue;
             }
 
-            // double quote
+            // double quotes
             if (c == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
                 continue;
             }
 
-            // token separator
+            // whitespace separator
             if (Character.isWhitespace(c)
                     && !inSingleQuotes
                     && !inDoubleQuotes) {
@@ -247,8 +248,7 @@ public class Main {
             return null;
         }
 
-        for (String dir :
-                path.split(File.pathSeparator)) {
+        for (String dir : path.split(File.pathSeparator)) {
 
             File file = new File(dir, command);
 
