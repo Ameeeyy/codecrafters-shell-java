@@ -1,13 +1,15 @@
-import java.io.*;
+import java.io.BufferedReader;
 import java.io.File;
-import java.util.*;
+import java.io.InputStreamReader;
+import java.util.Set;
 
 public class Main {
 
     private static final Set<String> BUILTINS =
-            Set.of("echo", "exit", "type");
+            Set.of("echo", "exit", "type", "pwd");
 
     public static void main(String[] args) throws Exception {
+
         BufferedReader reader =
                 new BufferedReader(new InputStreamReader(System.in));
 
@@ -38,6 +40,12 @@ public class Main {
                 continue;
             }
 
+            // pwd
+            if (input.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+                continue;
+            }
+
             // type
             if (input.startsWith("type ")) {
                 String command = input.substring(5).trim();
@@ -50,8 +58,8 @@ public class Main {
                 File executable = findExecutable(command);
 
                 if (executable != null) {
-                    System.out.println(command + " is " +
-                            executable.getAbsolutePath());
+                    System.out.println(
+                            command + " is " + executable.getAbsolutePath());
                 } else {
                     System.out.println(command + ": not found");
                 }
@@ -59,7 +67,7 @@ public class Main {
                 continue;
             }
 
-            // external command
+            // External command execution
             String[] parts = input.split("\\s+");
             String command = parts[0];
 
@@ -77,7 +85,7 @@ public class Main {
                 Process process = pb.start();
                 process.waitFor();
 
-            } catch (IOException e) {
+            } catch (Exception e) {
                 System.out.println(command + ": command not found");
             }
         }
@@ -90,7 +98,9 @@ public class Main {
             return null;
         }
 
-        for (String dir : path.split(File.pathSeparator)) {
+        String[] directories = path.split(File.pathSeparator);
+
+        for (String dir : directories) {
             File file = new File(dir, command);
 
             if (file.exists()
