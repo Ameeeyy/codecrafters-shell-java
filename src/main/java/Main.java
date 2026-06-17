@@ -6,7 +6,6 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
-
             System.out.print("$ ");
 
             String input = scanner.nextLine();
@@ -15,7 +14,11 @@ public class Main {
                 break;
             }
 
-            System.out.println(input + ": command not found");
+            if (input.startsWith("echo ")) {
+                System.out.println(input.substring(5));
+            } else {
+                System.out.println(input + ": command not found");
+            }
         }
     }
 }
