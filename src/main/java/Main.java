@@ -55,12 +55,19 @@ public class Main {
             if (input.startsWith("cd ")) {
 
                 String dir = input.substring(3).trim();
-
                 Path target;
 
-                if (Paths.get(dir).isAbsolute()) {
+                if (dir.equals("~")) {
+
+                    String home = System.getenv("HOME");
+                    target = Paths.get(home);
+
+                } else if (Paths.get(dir).isAbsolute()) {
+
                     target = Paths.get(dir);
+
                 } else {
+
                     target = currentDirectory.resolve(dir);
                 }
 
@@ -91,7 +98,7 @@ public class Main {
                 if (executable != null) {
                     System.out.println(
                             command + " is " +
-                                    executable.getAbsolutePath());
+                            executable.getAbsolutePath());
                 } else {
                     System.out.println(command + ": not found");
                 }
@@ -99,7 +106,7 @@ public class Main {
                 continue;
             }
 
-            // external commands
+            // external command execution
             String[] parts = input.split("\\s+");
             String command = parts[0];
 
@@ -134,17 +141,13 @@ public class Main {
             return null;
         }
 
-        String[] directories =
-                path.split(File.pathSeparator);
-
-        for (String dir : directories) {
+        for (String dir : path.split(File.pathSeparator)) {
 
             File file = new File(dir, command);
 
             if (file.exists()
                     && file.isFile()
                     && file.canExecute()) {
-
                 return file;
             }
         }
