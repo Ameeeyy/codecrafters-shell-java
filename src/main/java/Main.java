@@ -43,7 +43,8 @@ public class Main {
             // exit
             if (command.equals("exit")) {
                 if (tokens.size() == 1 ||
-                    (tokens.size() == 2 && tokens.get(1).equals("0"))) {
+                        (tokens.size() == 2 &&
+                                tokens.get(1).equals("0"))) {
                     System.exit(0);
                 }
             }
@@ -80,8 +81,7 @@ public class Main {
 
                 if (dir.equals("~")) {
 
-                    String home = System.getenv("HOME");
-                    target = Paths.get(home);
+                    target = Paths.get(System.getenv("HOME"));
 
                 } else if (Paths.get(dir).isAbsolute()) {
 
@@ -94,11 +94,16 @@ public class Main {
 
                 target = target.normalize();
 
-                if (Files.exists(target) && Files.isDirectory(target)) {
+                if (Files.exists(target) &&
+                        Files.isDirectory(target)) {
+
                     currentDirectory = target;
+
                 } else {
+
                     System.out.println(
-                            "cd: " + dir + ": No such file or directory");
+                            "cd: " + dir +
+                                    ": No such file or directory");
                 }
 
                 continue;
@@ -114,20 +119,28 @@ public class Main {
                 String targetCommand = tokens.get(1);
 
                 if (BUILTINS.contains(targetCommand)) {
+
                     System.out.println(
-                            targetCommand + " is a shell builtin");
+                            targetCommand +
+                                    " is a shell builtin");
+
                 } else {
 
                     File executable =
                             findExecutable(targetCommand);
 
                     if (executable != null) {
+
                         System.out.println(
-                                targetCommand + " is " +
-                                executable.getAbsolutePath());
+                                targetCommand +
+                                        " is " +
+                                        executable.getAbsolutePath());
+
                     } else {
+
                         System.out.println(
-                                targetCommand + ": not found");
+                                targetCommand +
+                                        ": not found");
                     }
                 }
 
@@ -138,7 +151,9 @@ public class Main {
             File executable = findExecutable(command);
 
             if (executable == null) {
-                System.out.println(command + ": command not found");
+
+                System.out.println(
+                        command + ": command not found");
                 continue;
             }
 
@@ -157,7 +172,9 @@ public class Main {
                 process.waitFor();
 
             } catch (Exception e) {
-                System.out.println(command + ": command not found");
+
+                System.out.println(
+                        command + ": command not found");
             }
         }
     }
@@ -167,18 +184,27 @@ public class Main {
         List<String> tokens = new ArrayList<>();
 
         StringBuilder current = new StringBuilder();
+
         boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
 
         for (int i = 0; i < input.length(); i++) {
 
             char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 continue;
             }
 
-            if (Character.isWhitespace(c) && !inSingleQuotes) {
+            if (c == '"' && !inSingleQuotes) {
+                inDoubleQuotes = !inDoubleQuotes;
+                continue;
+            }
+
+            if (Character.isWhitespace(c)
+                    && !inSingleQuotes
+                    && !inDoubleQuotes) {
 
                 if (current.length() > 0) {
                     tokens.add(current.toString());
@@ -186,6 +212,7 @@ public class Main {
                 }
 
             } else {
+
                 current.append(c);
             }
         }
@@ -205,13 +232,15 @@ public class Main {
             return null;
         }
 
-        for (String dir : path.split(File.pathSeparator)) {
+        for (String dir :
+                path.split(File.pathSeparator)) {
 
             File file = new File(dir, command);
 
             if (file.exists()
                     && file.isFile()
                     && file.canExecute()) {
+
                 return file;
             }
         }
