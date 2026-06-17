@@ -192,7 +192,25 @@ public class Main {
 
             char c = input.charAt(i);
 
-            // backslash outside quotes only
+            // backslash inside double quotes
+            if (c == '\\' && inDoubleQuotes) {
+
+                if (i + 1 < input.length()) {
+
+                    char next = input.charAt(i + 1);
+
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        i++;
+                        continue;
+                    }
+
+                    current.append('\\');
+                    continue;
+                }
+            }
+
+            // backslash outside quotes
             if (c == '\\'
                     && !inSingleQuotes
                     && !inDoubleQuotes) {
