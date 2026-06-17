@@ -1,17 +1,19 @@
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.InputStreamReader;
-import java.util.Set;
+import java.io.*;
+import java.util.*;
+import java.nio.file.*;
 
 public class Main {
 
     private static final Set<String> BUILTINS =
-            Set.of("echo", "exit", "type", "pwd");
+            Set.of("echo", "exit", "type", "pwd", "cd");
 
     public static void main(String[] args) throws Exception {
 
         BufferedReader reader =
                 new BufferedReader(new InputStreamReader(System.in));
+
+        Path currentDirectory =
+                Paths.get(System.getProperty("user.dir")).toAbsolutePath();
 
         while (true) {
             System.out.print("$ ");
@@ -42,7 +44,23 @@ public class Main {
 
             // pwd
             if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+                continue;
+            }
+
+            // cd (absolute paths only)
+            if (input.startsWith("cd ")) {
+                String dir = input.substring(3).trim();
+
+                Path target = Paths.get(dir);
+
+                if (Files.exists(target) && Files.isDirectory(target)) {
+                    currentDirectory = target.toAbsolutePath().normalize();
+                } else {
+                    System.out.println(
+                            "cd: " + dir + ": No such file or directory");
+                }
+
                 continue;
             }
 
@@ -67,7 +85,7 @@ public class Main {
                 continue;
             }
 
-            // External command execution
+            // external commands
             String[] parts = input.split("\\s+");
             String command = parts[0];
 
@@ -80,6 +98,7 @@ public class Main {
 
             try {
                 ProcessBuilder pb = new ProcessBuilder(parts);
+                pb.directory(currentDirectory.toFile());
                 pb.inheritIO();
 
                 Process process = pb.start();
@@ -98,9 +117,7 @@ public class Main {
             return null;
         }
 
-        String[] directories = path.split(File.pathSeparator);
-
-        for (String dir : directories) {
+        for (String dir : path.split(File.pathSeparator)) {
             File file = new File(dir, command);
 
             if (file.exists()
