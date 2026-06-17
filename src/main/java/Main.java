@@ -1,15 +1,15 @@
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.*;
 import java.io.File;
-import java.util.Set;
+import java.util.*;
 
 public class Main {
-    public static void main(String[] args) throws IOException {
-        BufferedReader reader = new BufferedReader(
-                new InputStreamReader(System.in));
 
-        Set<String> builtins = Set.of("echo", "exit", "type");
+    private static final Set<String> BUILTINS =
+            Set.of("echo", "exit", "type");
+
+    public static void main(String[] args) throws Exception {
+        BufferedReader reader =
+                new BufferedReader(new InputStreamReader(System.in));
 
         while (true) {
             System.out.print("$ ");
@@ -21,47 +21,85 @@ public class Main {
                 break;
             }
 
+            input = input.trim();
+
+            if (input.isEmpty()) {
+                continue;
+            }
+
+            // exit
             if (input.equals("exit") || input.equals("exit 0")) {
                 System.exit(0);
             }
 
-            else if (input.startsWith("echo ")) {
+            // echo
+            if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
+                continue;
             }
 
-            else if (input.startsWith("type ")) {
-                String command = input.substring(5);
+            // type
+            if (input.startsWith("type ")) {
+                String command = input.substring(5).trim();
 
-                // Check builtins first
-                if (builtins.contains(command)) {
+                if (BUILTINS.contains(command)) {
                     System.out.println(command + " is a shell builtin");
                     continue;
                 }
 
-                // Search PATH
-                String pathEnv = System.getenv("PATH");
-                String[] directories = pathEnv.split(File.pathSeparator);
+                File executable = findExecutable(command);
 
-                boolean found = false;
-
-                for (String dir : directories) {
-                    File file = new File(dir, command);
-
-                    if (file.exists() && file.isFile() && file.canExecute()) {
-                        System.out.println(command + " is " + file.getAbsolutePath());
-                        found = true;
-                        break;
-                    }
-                }
-
-                if (!found) {
+                if (executable != null) {
+                    System.out.println(command + " is " +
+                            executable.getAbsolutePath());
+                } else {
                     System.out.println(command + ": not found");
                 }
+
+                continue;
             }
 
-            else {
-                System.out.println(input + ": command not found");
+            // external command
+            String[] parts = input.split("\\s+");
+            String command = parts[0];
+
+            File executable = findExecutable(command);
+
+            if (executable == null) {
+                System.out.println(command + ": command not found");
+                continue;
+            }
+
+            try {
+                ProcessBuilder pb = new ProcessBuilder(parts);
+                pb.inheritIO();
+
+                Process process = pb.start();
+                process.waitFor();
+
+            } catch (IOException e) {
+                System.out.println(command + ": command not found");
             }
         }
+    }
+
+    private static File findExecutable(String command) {
+        String path = System.getenv("PATH");
+
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+
+        for (String dir : path.split(File.pathSeparator)) {
+            File file = new File(dir, command);
+
+            if (file.exists()
+                    && file.isFile()
+                    && file.canExecute()) {
+                return file;
+            }
+        }
+
+        return null;
     }
 }
