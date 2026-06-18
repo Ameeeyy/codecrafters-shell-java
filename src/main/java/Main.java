@@ -6,6 +6,8 @@ public class Main {
     static final Set<String> BUILTINS = new HashSet<>(
             Arrays.asList("echo", "exit", "pwd", "cd", "type", "jobs"));
 
+    static int jobCounter = 0;
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         PrintStream originalOut = System.out;
@@ -22,6 +24,13 @@ public class Main {
 
             List<String> inputParts = parseArguments(input);
             if (inputParts.isEmpty()) continue;
+
+            // --- Background job detection ---
+            boolean runInBackground = false;
+            if (!inputParts.isEmpty() && inputParts.get(inputParts.size() - 1).equals("&")) {
+                runInBackground = true;
+                inputParts = new ArrayList<>(inputParts.subList(0, inputParts.size() - 1));
+            }
 
             // --- Pipeline detection ---
             List<List<String>> pipeSegments = new ArrayList<>();
@@ -135,7 +144,14 @@ public class Main {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
-                    pb.start().waitFor();
+                    Process proc = pb.start();
+                    if (runInBackground) {
+                        int jobNum = ++jobCounter;
+                        long pid = proc.pid();
+                        System.out.println("[" + jobNum + "] " + pid);
+                    } else {
+                        proc.waitFor();
+                    }
                 } else {
                     System.err.println(command + ": command not found");
                 }
