@@ -30,11 +30,19 @@ public class Main {
 
             String stdoutFile = null;
             String stderrFile = null;
+            boolean stdoutAppend = false;
             int redirectIndex = -1;
 
             // Detect redirect operators
             for (int i = 0; i < inputParts.size(); i++) {
                 String part = inputParts.get(i);
+
+                if ((part.equals(">>") || part.equals("1>>")) && i + 1 < inputParts.size()) {
+                    stdoutFile = inputParts.get(i + 1);
+                    stdoutAppend = true;
+                    redirectIndex = i;
+                    break;
+                }
 
                 if ((part.equals(">") || part.equals("1>")) && i + 1 < inputParts.size()) {
                     stdoutFile = inputParts.get(i + 1);
@@ -66,7 +74,7 @@ public class Main {
                 File parent = file.getParentFile();
                 if (parent != null) parent.mkdirs();
 
-                fileOut = new PrintStream(new FileOutputStream(file, false));
+                fileOut = new PrintStream(new FileOutputStream(file, stdoutAppend));
                 System.setOut(fileOut);
             }
 
@@ -175,7 +183,11 @@ public class Main {
                         if (!file.isAbsolute()) {
                             file = new File(System.getProperty("user.dir"), stdoutFile);
                         }
-                        pb.redirectOutput(ProcessBuilder.Redirect.to(file));
+                        if (stdoutAppend) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(file));
+                        } else {
+                            pb.redirectOutput(ProcessBuilder.Redirect.to(file));
+                        }
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
