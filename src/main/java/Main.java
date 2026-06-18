@@ -127,10 +127,10 @@ public class Main {
                 runEcho(commandParts, System.out);
 
             } else if (command.equals("jobs")) {
+                int last = jobList.size() - 1;
                 for (int ji = 0; ji < jobList.size(); ji++) {
                     Job job = jobList.get(ji);
-                    String marker = (ji == jobList.size() - 1) ? "+" : "-";
-                    // Status field padded to 24 chars total
+                    String marker = (ji == last) ? "+" : (ji == last - 1) ? "-" : " ";
                     String status = String.format("%-24s", "Running");
                     System.out.println("[" + job.number + "]" + marker + "  " + status + job.command);
                 }
@@ -316,9 +316,10 @@ public class Main {
                 runCd(seg, err);
                 break;
             case "jobs":
+                int last = jobList.size() - 1;
                 for (int ji = 0; ji < jobList.size(); ji++) {
                     Job job = jobList.get(ji);
-                    String marker = (ji == jobList.size() - 1) ? "+" : "-";
+                    String marker = (ji == last) ? "+" : (ji == last - 1) ? "-" : " ";
                     String status = String.format("%-24s", "Running");
                     out.println("[" + job.number + "]" + marker + "  " + status + job.command);
                 }
