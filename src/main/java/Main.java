@@ -8,6 +8,18 @@ public class Main {
 
     static int jobCounter = 0;
 
+    static class Job {
+        int    number;
+        long   pid;
+        String command;
+        Process process;
+        Job(int number, long pid, String command, Process process) {
+            this.number = number; this.pid = pid;
+            this.command = command; this.process = process;
+        }
+    }
+    static final List<Job> jobList = new ArrayList<>();
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         PrintStream originalOut = System.out;
@@ -115,7 +127,13 @@ public class Main {
                 runEcho(commandParts, System.out);
 
             } else if (command.equals("jobs")) {
-                // no output when no background jobs
+                for (int ji = 0; ji < jobList.size(); ji++) {
+                    Job job = jobList.get(ji);
+                    String marker = (ji == jobList.size() - 1) ? "+" : "-";
+                    // Status field padded to 24 chars total
+                    String status = String.format("%-24s", "Running");
+                    System.out.println("[" + job.number + "]" + marker + "  " + status + job.command);
+                }
 
             } else if (command.equals("type")) {
                 if (commandParts.size() >= 2) runType(commandParts, System.out);
@@ -148,6 +166,9 @@ public class Main {
                     if (runInBackground) {
                         int jobNum = ++jobCounter;
                         long pid = proc.pid();
+                        // Reconstruct command string with trailing &
+                        String cmdStr = String.join(" ", commandParts) + " &";
+                        jobList.add(new Job(jobNum, pid, cmdStr, proc));
                         System.out.println("[" + jobNum + "] " + pid);
                     } else {
                         proc.waitFor();
@@ -295,7 +316,12 @@ public class Main {
                 runCd(seg, err);
                 break;
             case "jobs":
-                // no output when no background jobs
+                for (int ji = 0; ji < jobList.size(); ji++) {
+                    Job job = jobList.get(ji);
+                    String marker = (ji == jobList.size() - 1) ? "+" : "-";
+                    String status = String.format("%-24s", "Running");
+                    out.println("[" + job.number + "]" + marker + "  " + status + job.command);
+                }
                 break;
             case "exit":
                 System.exit(0);
