@@ -31,9 +31,10 @@ public class Main {
             String stdoutFile = null;
             String stderrFile = null;
             boolean stdoutAppend = false;
+            boolean stderrAppend = false;
             int redirectIndex = -1;
 
-            // Detect redirect operators
+            // Detect redirect operators (longer operators checked first to avoid prefix matches)
             for (int i = 0; i < inputParts.size(); i++) {
                 String part = inputParts.get(i);
 
@@ -46,6 +47,13 @@ public class Main {
 
                 if ((part.equals(">") || part.equals("1>")) && i + 1 < inputParts.size()) {
                     stdoutFile = inputParts.get(i + 1);
+                    redirectIndex = i;
+                    break;
+                }
+
+                if (part.equals("2>>") && i + 1 < inputParts.size()) {
+                    stderrFile = inputParts.get(i + 1);
+                    stderrAppend = true;
                     redirectIndex = i;
                     break;
                 }
@@ -87,7 +95,7 @@ public class Main {
                 File parent = errFile.getParentFile();
                 if (parent != null) parent.mkdirs();
 
-                fileErr = new PrintStream(new FileOutputStream(errFile, false));
+                fileErr = new PrintStream(new FileOutputStream(errFile, stderrAppend));
                 System.setErr(fileErr);
             }
 
@@ -197,7 +205,11 @@ public class Main {
                         if (!file.isAbsolute()) {
                             file = new File(System.getProperty("user.dir"), stderrFile);
                         }
-                        pb.redirectError(ProcessBuilder.Redirect.to(file));
+                        if (stderrAppend) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(file));
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.to(file));
+                        }
                     } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
