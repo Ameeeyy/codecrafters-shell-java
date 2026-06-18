@@ -4,7 +4,7 @@ import java.util.*;
 public class Main {
 
     static final Set<String> BUILTINS = new HashSet<>(
-            Arrays.asList("echo", "exit", "pwd", "cd", "type"));
+            Arrays.asList("echo", "exit", "pwd", "cd", "type", "jobs"));
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -104,6 +104,9 @@ public class Main {
 
             } else if (command.equals("echo")) {
                 runEcho(commandParts, System.out);
+
+            } else if (command.equals("jobs")) {
+                // no output when no background jobs
 
             } else if (command.equals("type")) {
                 if (commandParts.size() >= 2) runType(commandParts, System.out);
@@ -274,6 +277,9 @@ public class Main {
                 break;
             case "cd":
                 runCd(seg, err);
+                break;
+            case "jobs":
+                // no output when no background jobs
                 break;
             case "exit":
                 System.exit(0);
