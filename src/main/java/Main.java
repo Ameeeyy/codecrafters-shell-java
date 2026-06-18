@@ -1,5 +1,8 @@
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.util.Scanner;
 import java.util.ArrayList;
@@ -28,6 +31,31 @@ public class Main {
                 continue;
             }
 
+            // --- Pipeline detection ---
+            // Split inputParts on unquoted '|' tokens into segments
+            List<List<String>> pipeSegments = new ArrayList<>();
+            List<String> currentSegment = new ArrayList<>();
+            for (String part : inputParts) {
+                if (part.equals("|")) {
+                    if (!currentSegment.isEmpty()) {
+                        pipeSegments.add(currentSegment);
+                        currentSegment = new ArrayList<>();
+                    }
+                } else {
+                    currentSegment.add(part);
+                }
+            }
+            if (!currentSegment.isEmpty()) {
+                pipeSegments.add(currentSegment);
+            }
+
+            if (pipeSegments.size() > 1) {
+                // Execute pipeline
+                runPipeline(pipeSegments);
+                continue;
+            }
+
+            // --- Single command (no pipeline) ---
             String stdoutFile = null;
             String stderrFile = null;
             boolean stdoutAppend = false;
@@ -224,6 +252,70 @@ public class Main {
 
             if (fileOut != null) fileOut.close();
             if (fileErr != null) fileErr.close();
+        }
+    }
+
+    /**
+     * Run a pipeline of two or more external commands, wiring stdout of each
+     * to stdin of the next. The last command inherits the shell's stdout/stderr.
+     */
+    private static void runPipeline(List<List<String>> segments) throws Exception {
+        int n = segments.size();
+        List<Process> processes = new ArrayList<>();
+
+        Process prevProcess = null;
+
+        for (int i = 0; i < n; i++) {
+            List<String> seg = segments.get(i);
+            ProcessBuilder pb = new ProcessBuilder(seg);
+            pb.directory(new File(System.getProperty("user.dir")));
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+            if (i == 0) {
+                // First command: stdin from terminal, stdout piped to next
+                pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                // stdout will be a pipe — don't set INHERIT, leave default (PIPE)
+            } else {
+                // Middle/last commands: stdin comes from previous process's stdout
+                // handled below by connecting streams
+            }
+
+            if (i == n - 1) {
+                // Last command: stdout goes to terminal
+                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            }
+            // For non-last commands stdout stays as PIPE (default)
+
+            Process p = pb.start();
+            processes.add(p);
+
+            // Wire previous process stdout → this process stdin via a relay thread
+            if (prevProcess != null) {
+                final InputStream src = prevProcess.getInputStream();
+                final OutputStream dst = p.getOutputStream();
+                Thread relay = new Thread(() -> {
+                    try {
+                        byte[] buf = new byte[4096];
+                        int len;
+                        while ((len = src.read(buf)) != -1) {
+                            dst.write(buf, 0, len);
+                            dst.flush();
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        try { dst.close(); } catch (IOException ignored) {}
+                    }
+                });
+                relay.setDaemon(true);
+                relay.start();
+            }
+
+            prevProcess = p;
+        }
+
+        // Wait for all processes to finish
+        for (Process p : processes) {
+            p.waitFor();
         }
     }
 
