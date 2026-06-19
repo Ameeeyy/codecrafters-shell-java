@@ -230,13 +230,19 @@ public class Main {
         jobList.removeAll(doneJobs);
     }
 
-    /** Non-blocking exit check using exitValue() — throws if still running. */
+    /** Check if process has exited. Retries briefly to handle timing races. */
     private static boolean isExited(Process process) {
         try {
             process.exitValue();
             return true;
         } catch (IllegalThreadStateException e) {
-            return false;
+            // Give the process a short window to fully exit before giving up
+            try {
+                return process.waitFor(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
     }
 
