@@ -172,7 +172,7 @@ public class Main {
 
                     Process proc = pb.start();
                     if (runInBackground) {
-                        int jobNum = ++jobCounter;
+                        int jobNum = nextJobNumber();
                         long pid = proc.pid();
                         // Store command WITHOUT trailing & (added dynamically per status)
                         String cmdStr = String.join(" ", commandParts);
@@ -411,6 +411,15 @@ public class Main {
             int len;
             while ((len = src.read(buf)) != -1) { dst.write(buf, 0, len); dst.flush(); }
         } catch (IOException ignored) {}
+    }
+
+    /** Returns the smallest positive integer not already used as a job number. */
+    private static int nextJobNumber() {
+        Set<Integer> used = new HashSet<>();
+        for (Job j : jobList) used.add(j.number);
+        int n = 1;
+        while (used.contains(n)) n++;
+        return n;
     }
 
     private static File resolveFile(String path) {
