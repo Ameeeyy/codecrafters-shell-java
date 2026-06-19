@@ -41,6 +41,7 @@ public class Main {
         while (true) {
             System.setOut(originalOut);
             System.setErr(originalErr);
+            reapJobs(originalOut);  // auto-reap before every prompt
             System.out.print("$ ");
 
             String input = scanner.nextLine().trim();
@@ -193,40 +194,55 @@ public class Main {
     // -----------------------------------------------------------------------
     // Jobs builtin — reaps completed jobs
     // -----------------------------------------------------------------------
+
+    /** Auto-reap: prints Done lines for any exited jobs, then removes them. */
+    private static void reapJobs(PrintStream out) {
+        List<Job> doneJobs = new ArrayList<>();
+        for (Job job : jobList) {
+            if (isExited(job.process)) doneJobs.add(job);
+        }
+        if (doneJobs.isEmpty()) return;
+
+        // Compute markers across the full current list (running + done)
+        List<Job> allCurrent = new ArrayList<>(jobList);
+        allCurrent.sort((a, b) -> a.number - b.number);
+        int last = allCurrent.size() - 1;
+
+        for (Job done : doneJobs) {
+            int idx = allCurrent.indexOf(done);
+            String marker = (idx == last) ? "+" : (idx == last - 1) ? "-" : " ";
+            String status = String.format("%-24s", "Done");
+            out.println("[" + done.number + "]" + marker + "  " + status + done.command);
+        }
+        jobList.removeAll(doneJobs);
+    }
+
     private static void printJobs(PrintStream out) {
+        // Snapshot all jobs and check which are done
         List<Job> doneJobs    = new ArrayList<>();
         List<Job> runningJobs = new ArrayList<>();
-
         for (Job job : jobList) {
-            if (isExited(job.process)) {
-                doneJobs.add(job);
-            } else {
-                runningJobs.add(job);
-            }
+            if (isExited(job.process)) doneJobs.add(job);
+            else                       runningJobs.add(job);
         }
 
-        // Display in job-number order
-        List<Job> displayList = new ArrayList<>();
-        displayList.addAll(runningJobs);
-        displayList.addAll(doneJobs);
+        // Display ALL jobs (running + done) interleaved in job-number order
+        List<Job> displayList = new ArrayList<>(jobList);
         displayList.sort((a, b) -> a.number - b.number);
-
         int last = displayList.size() - 1;
         for (int ji = 0; ji < displayList.size(); ji++) {
             Job job = displayList.get(ji);
             String marker = (ji == last) ? "+" : (ji == last - 1) ? "-" : " ";
             if (doneJobs.contains(job)) {
-                // Done: no trailing &
                 String status = String.format("%-24s", "Done");
                 out.println("[" + job.number + "]" + marker + "  " + status + job.command);
             } else {
-                // Running: trailing &
                 String status = String.format("%-24s", "Running");
                 out.println("[" + job.number + "]" + marker + "  " + status + job.command + " &");
             }
         }
 
-        // Reap: remove done jobs so they don't appear next time
+        // Remove done jobs after display
         jobList.removeAll(doneJobs);
     }
 
