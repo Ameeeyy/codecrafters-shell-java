@@ -1,5 +1,18 @@
-import java.io.*;
-import java.util.*;
+import java.io.Closeable;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.io.PrintStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Scanner;
+import java.util.Set;
 
 public class Main {
 
@@ -127,13 +140,7 @@ public class Main {
                 runEcho(commandParts, System.out);
 
             } else if (command.equals("jobs")) {
-                int last = jobList.size() - 1;
-                for (int ji = 0; ji < jobList.size(); ji++) {
-                    Job job = jobList.get(ji);
-                    String marker = (ji == last) ? "+" : (ji == last - 1) ? "-" : " ";
-                    String status = String.format("%-24s", "Running");
-                    System.out.println("[" + job.number + "]" + marker + "  " + status + job.command);
-                }
+                printJobs(System.out);
 
             } else if (command.equals("type")) {
                 if (commandParts.size() >= 2) runType(commandParts, System.out);
@@ -166,8 +173,8 @@ public class Main {
                     if (runInBackground) {
                         int jobNum = ++jobCounter;
                         long pid = proc.pid();
-                        // Reconstruct command string with trailing &
-                        String cmdStr = String.join(" ", commandParts) + " &";
+                        // Store command WITHOUT trailing & (added dynamically per status)
+                        String cmdStr = String.join(" ", commandParts);
                         jobList.add(new Job(jobNum, pid, cmdStr, proc));
                         System.out.println("[" + jobNum + "] " + pid);
                     } else {
@@ -184,15 +191,63 @@ public class Main {
     }
 
     // -----------------------------------------------------------------------
-    // Pipeline execution — supports built-ins at any position
+    // Jobs builtin — reaps completed jobs
+    // -----------------------------------------------------------------------
+    private static void printJobs(PrintStream out) {
+        List<Job> doneJobs    = new ArrayList<>();
+        List<Job> runningJobs = new ArrayList<>();
+
+        for (Job job : jobList) {
+            if (isExited(job.process)) {
+                doneJobs.add(job);
+            } else {
+                runningJobs.add(job);
+            }
+        }
+
+        // Display in job-number order
+        List<Job> displayList = new ArrayList<>();
+        displayList.addAll(runningJobs);
+        displayList.addAll(doneJobs);
+        displayList.sort((a, b) -> a.number - b.number);
+
+        int last = displayList.size() - 1;
+        for (int ji = 0; ji < displayList.size(); ji++) {
+            Job job = displayList.get(ji);
+            String marker = (ji == last) ? "+" : (ji == last - 1) ? "-" : " ";
+            if (doneJobs.contains(job)) {
+                // Done: no trailing &
+                String status = String.format("%-24s", "Done");
+                out.println("[" + job.number + "]" + marker + "  " + status + job.command);
+            } else {
+                // Running: trailing &
+                String status = String.format("%-24s", "Running");
+                out.println("[" + job.number + "]" + marker + "  " + status + job.command + " &");
+            }
+        }
+
+        // Reap: remove done jobs so they don't appear next time
+        jobList.removeAll(doneJobs);
+    }
+
+    /** Non-blocking exit check using exitValue() — throws if still running. */
+    private static boolean isExited(Process process) {
+        try {
+            process.exitValue();
+            return true;
+        } catch (IllegalThreadStateException e) {
+            return false;
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Pipeline execution
     // -----------------------------------------------------------------------
     private static void runPipeline(List<List<String>> segments,
                                     PrintStream finalOut,
                                     PrintStream finalErr) throws Exception {
         int n = segments.size();
 
-        // Build an array of pipe pairs: pipes[i] connects segment i → segment i+1
-        // pipes[i][0] = read end, pipes[i][1] = write end
         PipedInputStream[]  pipeReads  = new PipedInputStream[n - 1];
         PipedOutputStream[] pipeWrites = new PipedOutputStream[n - 1];
         for (int i = 0; i < n - 1; i++) {
@@ -207,15 +262,11 @@ public class Main {
             List<String> seg = segments.get(i);
             String cmd = seg.get(0);
 
-            // Determine this segment's stdin and stdout streams
-            InputStream  segIn  = (i == 0)     ? null              : pipeReads[i - 1];
-            OutputStream segOut = (i == n - 1) ? null              : pipeWrites[i];
-            // null means "inherit" (terminal)
+            InputStream  segIn  = (i == 0)     ? null : pipeReads[i - 1];
+            OutputStream segOut = (i == n - 1) ? null : pipeWrites[i];
 
             if (BUILTINS.contains(cmd)) {
-                // Run built-in in a thread, wiring streams manually
-                final int    idx      = i;
-                final List<String> segCopy = seg;
+                final List<String> segCopy   = seg;
                 final InputStream  inStream  = segIn;
                 final OutputStream outStream = segOut;
 
@@ -224,66 +275,42 @@ public class Main {
                             ? new PrintStream(outStream, true)
                             : finalOut;
                     InputStream in = (inStream != null) ? inStream : System.in;
-
                     try {
                         runBuiltinInPipeline(segCopy, in, out, finalErr);
                     } finally {
-                        if (outStream != null) {
-                            try { outStream.close(); } catch (IOException ignored) {}
-                        }
-                        if (inStream != null) {
-                            try { inStream.close(); } catch (IOException ignored) {}
-                        }
+                        if (outStream != null) try { outStream.close(); } catch (IOException ignored) {}
+                        if (inStream  != null) try { inStream.close();  } catch (IOException ignored) {}
                     }
                 });
                 t.start();
                 threads.add(t);
 
             } else {
-                // External command
                 ProcessBuilder pb = new ProcessBuilder(seg);
                 pb.directory(new File(System.getProperty("user.dir")));
                 pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-                // stdin
-                if (segIn == null) {
-                    pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                }
-                // stdout
-                if (segOut == null) {
-                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                }
+                if (segIn  == null) pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                if (segOut == null) pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
 
                 Process p = pb.start();
                 processes.add(p);
 
-                // Relay segIn → process stdin (if not inherited)
                 if (segIn != null) {
                     final InputStream src = segIn;
                     final OutputStream dst = p.getOutputStream();
                     Thread relay = new Thread(() -> {
-                        try {
-                            pipe(src, dst);
-                        } finally {
-                            closeQuietly(dst);
-                            closeQuietly(src);
-                        }
+                        try { pipe(src, dst); } finally { closeQuietly(dst); closeQuietly(src); }
                     });
                     relay.setDaemon(true);
                     relay.start();
                 }
 
-                // Relay process stdout → segOut (if not inherited)
                 if (segOut != null) {
                     final InputStream src = p.getInputStream();
                     final OutputStream dst = segOut;
                     Thread relay = new Thread(() -> {
-                        try {
-                            pipe(src, dst);
-                        } finally {
-                            closeQuietly(dst);
-                            closeQuietly(src);
-                        }
+                        try { pipe(src, dst); } finally { closeQuietly(dst); closeQuietly(src); }
                     });
                     relay.setDaemon(true);
                     relay.start();
@@ -291,49 +318,27 @@ public class Main {
             }
         }
 
-        // Wait for all threads and processes
-        for (Thread t : threads)   t.join();
+        for (Thread t : threads)    t.join();
         for (Process p : processes) p.waitFor();
     }
 
-    /** Execute a built-in command with explicit in/out streams (for pipeline use). */
     private static void runBuiltinInPipeline(List<String> seg,
                                               InputStream in,
                                               PrintStream out,
                                               PrintStream err) {
-        String cmd = seg.get(0);
-        switch (cmd) {
-            case "echo":
-                runEcho(seg, out);
-                break;
-            case "pwd":
-                out.println(System.getProperty("user.dir"));
-                break;
-            case "type":
-                if (seg.size() >= 2) runType(seg, out);
-                break;
-            case "cd":
-                runCd(seg, err);
-                break;
-            case "jobs":
-                int last = jobList.size() - 1;
-                for (int ji = 0; ji < jobList.size(); ji++) {
-                    Job job = jobList.get(ji);
-                    String marker = (ji == last) ? "+" : (ji == last - 1) ? "-" : " ";
-                    String status = String.format("%-24s", "Running");
-                    out.println("[" + job.number + "]" + marker + "  " + status + job.command);
-                }
-                break;
-            case "exit":
-                System.exit(0);
-                break;
-            default:
-                err.println(cmd + ": command not found");
+        switch (seg.get(0)) {
+            case "echo":  runEcho(seg, out); break;
+            case "pwd":   out.println(System.getProperty("user.dir")); break;
+            case "type":  if (seg.size() >= 2) runType(seg, out); break;
+            case "cd":    runCd(seg, err); break;
+            case "jobs":  printJobs(out); break;
+            case "exit":  System.exit(0); break;
+            default:      err.println(seg.get(0) + ": command not found");
         }
     }
 
     // -----------------------------------------------------------------------
-    // Built-in implementations (stream-agnostic)
+    // Built-in implementations
     // -----------------------------------------------------------------------
     private static void runEcho(List<String> parts, PrintStream out) {
         StringBuilder sb = new StringBuilder();
@@ -345,16 +350,12 @@ public class Main {
     }
 
     private static void runType(List<String> parts, PrintStream out) {
-        String commandToCheck = parts.get(1);
-        if (BUILTINS.contains(commandToCheck)) {
-            out.println(commandToCheck + " is a shell builtin");
+        String cmd = parts.get(1);
+        if (BUILTINS.contains(cmd)) {
+            out.println(cmd + " is a shell builtin");
         } else {
-            String pathDir = getPathCommand(commandToCheck);
-            if (pathDir != null) {
-                out.println(commandToCheck + " is " + pathDir);
-            } else {
-                out.println(commandToCheck + ": not found");
-            }
+            String path = getPathCommand(cmd);
+            out.println(path != null ? cmd + " is " + path : cmd + ": not found");
         }
     }
 
@@ -366,9 +367,7 @@ public class Main {
             targetPath = System.getenv("HOME") + targetPath.substring(1);
         }
         File targetDir = new File(targetPath);
-        if (!targetDir.isAbsolute()) {
-            targetDir = new File(System.getProperty("user.dir"), targetPath);
-        }
+        if (!targetDir.isAbsolute()) targetDir = new File(System.getProperty("user.dir"), targetPath);
         try {
             targetDir = targetDir.getCanonicalFile();
             if (targetDir.exists() && targetDir.isDirectory()) {
@@ -388,10 +387,7 @@ public class Main {
         try {
             byte[] buf = new byte[4096];
             int len;
-            while ((len = src.read(buf)) != -1) {
-                dst.write(buf, 0, len);
-                dst.flush();
-            }
+            while ((len = src.read(buf)) != -1) { dst.write(buf, 0, len); dst.flush(); }
         } catch (IOException ignored) {}
     }
 
@@ -412,9 +408,7 @@ public class Main {
     private static List<String> parseArguments(String input) {
         List<String> list = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
-        boolean inSingleQuotes = false;
-        boolean inDoubleQuotes = false;
-        boolean hasContent = false;
+        boolean inSingleQuotes = false, inDoubleQuotes = false, hasContent = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
@@ -424,31 +418,19 @@ public class Main {
                         char next = input.charAt(i + 1);
                         if (next == '"' || next == '\\' || next == '$' || next == '`') {
                             currentArg.append(next); i++;
-                        } else {
-                            currentArg.append(c);
-                        }
+                        } else { currentArg.append(c); }
                         hasContent = true;
-                    } else {
-                        currentArg.append(c); hasContent = true;
-                    }
+                    } else { currentArg.append(c); hasContent = true; }
                 } else {
-                    if (i + 1 < input.length()) {
-                        currentArg.append(input.charAt(++i)); hasContent = true;
-                    }
+                    if (i + 1 < input.length()) { currentArg.append(input.charAt(++i)); hasContent = true; }
                 }
-            } else if (c == '\'' && !inDoubleQuotes) {
-                inSingleQuotes = !inSingleQuotes; hasContent = true;
-            } else if (c == '"' && !inSingleQuotes) {
-                inDoubleQuotes = !inDoubleQuotes; hasContent = true;
-            } else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
+            } else if (c == '\'' && !inDoubleQuotes) { inSingleQuotes = !inSingleQuotes; hasContent = true;
+            } else if (c == '"'  && !inSingleQuotes) { inDoubleQuotes = !inDoubleQuotes; hasContent = true;
+            } else if (c == ' '  && !inSingleQuotes && !inDoubleQuotes) {
                 if (currentArg.length() > 0 || hasContent) {
-                    list.add(currentArg.toString());
-                    currentArg.setLength(0);
-                    hasContent = false;
+                    list.add(currentArg.toString()); currentArg.setLength(0); hasContent = false;
                 }
-            } else {
-                currentArg.append(c); hasContent = true;
-            }
+            } else { currentArg.append(c); hasContent = true; }
         }
         if (currentArg.length() > 0 || hasContent) list.add(currentArg.toString());
         return list;
